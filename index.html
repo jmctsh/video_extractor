@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Video Frame Extractor</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background-color: #f0f2f5;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      margin: 0;
+    }
+    .container {
+      background: white;
+      padding: 2rem;
+      border-radius: 8px;
+      box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+      text-align: center;
+      width: 80%;
+      max-width: 600px;
+    }
+    #drop-zone {
+      border: 2px dashed #ccc;
+      border-radius: 4px;
+      padding: 2rem;
+      margin-bottom: 1rem;
+      cursor: pointer;
+      transition: all 0.3s;
+    }
+    #drop-zone.dragover {
+      border-color: #007bff;
+      background-color: #e7f1ff;
+    }
+    #file-info {
+      margin: 1rem 0;
+      font-weight: bold;
+      word-break: break-all;
+    }
+    button {
+      background-color: #007bff;
+      color: white;
+      border: none;
+      padding: 10px 20px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 16px;
+      margin-top: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    button:disabled {
+      background-color: #ccc;
+      cursor: not-allowed;
+    }
+    button.secondary {
+      background-color: #6c757d;
+      margin-left: 10px;
+    }
+    #result-container {
+      margin-top: 2rem;
+      display: none;
+    }
+    #result-image {
+      max-width: 100%;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+      margin-bottom: 10px;
+    }
+    .loader {
+      border: 3px solid #f3f3f3;
+      border-top: 3px solid #3498db;
+      border-radius: 50%;
+      width: 16px;
+      height: 16px;
+      animation: spin 1s linear infinite;
+      margin-left: 10px;
+      display: none;
+    }
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Video Last Frame Extractor</h1>
+    
+    <div id="drop-zone">
+      <p>Drag & Drop video here</p>
+      <p>OR</p>
+      <button id="select-btn">Select Video</button>
+    </div>
+
+    <div id="file-info"></div>
+
+    <button id="extract-btn" disabled>
+      <span>Extract Last Frame</span>
+      <div class="loader"></div>
+    </button>
+
+    <div id="result-container">
+      <h3>Last Frame:</h3>
+      <img id="result-image" src="" alt="Extracted Frame">
+      <div>
+        <button id="open-folder-btn" class="secondary">Open Containing Folder</button>
+      </div>
+      <p id="result-path" style="font-size: 0.8rem; color: #666;"></p>
+    </div>
+  </div>
+
+  <script>
+    const dropZone = document.getElementById('drop-zone');
+    const selectBtn = document.getElementById('select-btn');
+    const extractBtn = document.getElementById('extract-btn');
+    const extractBtnText = extractBtn.querySelector('span');
+    const loader = extractBtn.querySelector('.loader');
+    const fileInfo = document.getElementById('file-info');
+    const resultContainer = document.getElementById('result-container');
+    const resultImage = document.getElementById('result-image');
+    const resultPath = document.getElementById('result-path');
+    const openFolderBtn = document.getElementById('open-folder-btn');
+
+    let currentFilePath = null;
+    let currentResultPath = null;
+
+    // Handle drag events
+    ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+      dropZone.addEventListener(eventName, preventDefaults, false);
+    });
+
+    function preventDefaults(e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+
+    ['dragenter', 'dragover'].forEach(eventName => {
+      dropZone.addEventListener(eventName, highlight, false);
+    });
+
+    ['dragleave', 'drop'].forEach(eventName => {
+      dropZone.addEventListener(eventName, unhighlight, false);
+    });
+
+    function highlight(e) {
+      dropZone.classList.add('dragover');
+    }
+
+    function unhighlight(e) {
+      dropZone.classList.remove('dragover');
+    }
+
+    dropZone.addEventListener('drop', handleDrop, false);
+
+    // Also trigger select on click if not clicking the button (though button is inside)
+    dropZone.addEventListener('click', (e) => {
+      if (e.target !== selectBtn) {
+        selectBtn.click();
+      }
+    });
+
+    function handleDrop(e) {
+      const dt = e.dataTransfer;
+      const files = dt.files;
+      if (files.length > 0) {
+        handleFile(files[0].path);
+      }
+    }
+
+    selectBtn.addEventListener('click', async (e) => {
+      // e.stopPropagation(); // Not strictly needed as dropZone click also triggers this
+      const filePath = await window.electronAPI.selectVideo();
+      if (filePath) {
+        handleFile(filePath);
+      }
+    });
+
+    function handleFile(filePath) {
+      currentFilePath = filePath;
+      fileInfo.textContent = `Selected: ${filePath}`;
+      extractBtn.disabled = false;
+      resultContainer.style.display = 'none';
+    }
+
+    extractBtn.addEventListener('click', async () => {
+      if (!currentFilePath) return;
+
+      extractBtn.disabled = true;
+      extractBtnText.textContent = 'Extracting...';
+      loader.style.display = 'block';
+      
+      try {
+        const imagePath = await window.electronAPI.processVideo(currentFilePath);
+        currentResultPath = imagePath;
+        resultImage.src = imagePath; 
+        
+        resultPath.textContent = `Saved to: ${imagePath}`;
+        resultContainer.style.display = 'block';
+      } catch (error) {
+        alert('Error extracting frame: ' + error);
+        console.error(error);
+      } finally {
+        extractBtn.disabled = false;
+        extractBtnText.textContent = 'Extract Last Frame';
+        loader.style.display = 'none';
+      }
+    });
+
+    openFolderBtn.addEventListener('click', () => {
+      if (currentResultPath) {
+        window.electronAPI.showItemInFolder(currentResultPath);
+      }
+    });
+  </script>
+</body>
+</html>
