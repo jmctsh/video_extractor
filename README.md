@@ -31,19 +31,40 @@ npm run dist
 
 The output will be located in the `dist-final` directory. Look for `video_extractor.exe`.
 
-## Troubleshooting: Electron Installation Issues
+## 🛠️ Developer Notes & Troubleshooting
 
-If you encounter issues installing Electron (e.g., `install.js` failed, `RequestError: connect ETIMEDOUT`, or permission errors), it is often due to network restrictions or cached binary issues.
+### 1. Build Tools: `electron-packager` vs `electron-builder`
+We initially tried `electron-builder` but encountered persistent permission issues on Windows related to `winCodeSign` and symlinks. We switched to **`electron-packager`** for a more stable and lightweight packaging experience on Windows.
 
-### Solution
+### 2. Handling Native Binaries (`ffmpeg`)
+When packaging with ASAR enabled (default), executable binaries like `ffmpeg.exe` cannot run directly from within the archive.
+*   **Configuration**: We configured the build script to unpack these specific modules:
+    ```javascript
+    asar: {
+      unpack: '**/node_modules/{ffmpeg-static,ffprobe-static}/**'
+    }
+    ```
+*   **Code Adaptation**: In `main.js`, we must adjust the paths to point to the unpacked directory when the app is packaged:
+    ```javascript
+    // Fix for running binaries from asar archive
+    const ffmpegPath = require('ffmpeg-static').replace(
+      'app.asar',
+      'app.asar.unpacked'
+    );
+    const ffprobePath = require('ffprobe-static').path.replace(
+      'app.asar',
+      'app.asar.unpacked'
+    );
+    ```
 
-1. **Use a Mirror**: Create a `.npmrc` file in the project root with the following content to use the TaoBao/Aliyun mirror for Electron binaries:
+### 3. NPM Network Issues (China)
+If `npm install` hangs or fails on Electron download (e.g., `install.js` failed, `RequestError: connect ETIMEDOUT`, or permission errors):
+*   **Use a Mirror**: Create a `.npmrc` file in the project root with the following content to use the TaoBao/Aliyun mirror for Electron binaries:
    ```ini
    electron_mirror=https://npmmirror.com/mirrors/electron/
    electron_custom_dir={{ version }}
    ```
-
-2. **Clean Cache & Reinstall**:
+*   **Clean Cache & Reinstall**:
    Run the following commands to clean the npm cache and reinstall dependencies:
    ```bash
    npm cache clean --force
