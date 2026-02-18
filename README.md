@@ -31,6 +31,13 @@ npm run dist
 
 The output will be located in the `dist-final` directory. Look for `video_extractor.exe`.
 
+If `dist-final` is occupied and build fails with `EPERM`, use a temporary output directory:
+
+```bash
+# PowerShell
+$env:BUILD_OUT_DIR='dist-temp'; npm run dist
+```
+
 ## 🛠️ Developer Notes & Troubleshooting
 
 ### 1. Build Tools: `electron-packager` vs `electron-builder`
@@ -41,7 +48,7 @@ When packaging with ASAR enabled (default), executable binaries like `ffmpeg.exe
 *   **Configuration**: We configured the build script to unpack these specific modules:
     ```javascript
     asar: {
-      unpack: '**/node_modules/{ffmpeg-static,ffprobe-static}/**'
+      unpack: '**/node_modules/{ffmpeg-static/ffmpeg.exe,ffprobe-static/bin/win32/x64/ffprobe.exe}'
     }
     ```
 *   **Code Adaptation**: In `main.js`, we must adjust the paths to point to the unpacked directory when the app is packaged:
@@ -57,7 +64,18 @@ When packaging with ASAR enabled (default), executable binaries like `ffmpeg.exe
     );
     ```
 
-### 3. NPM Network Issues (China)
+### 3. Large package troubleshooting (> 1GB)
+Main causes:
+* Old output folders accidentally included in the next build (recursive packaging).
+* `ffprobe-static` multi-platform binaries bundled by default.
+
+Current `build.js` strategy:
+* Build from a temporary clean staging folder.
+* Exclude historical output folders (`dist*`, `release-builds`) from staging.
+* Keep only `ffprobe-static/bin/win32/x64/ffprobe.exe` for Windows x64.
+* Unpack only required runtime executables (`ffmpeg.exe`, `ffprobe.exe`).
+
+### 4. NPM Network Issues (China)
 If `npm install` hangs or fails on Electron download (e.g., `install.js` failed, `RequestError: connect ETIMEDOUT`, or permission errors):
 *   **Use a Mirror**: Create a `.npmrc` file in the project root with the following content to use the TaoBao/Aliyun mirror for Electron binaries:
    ```ini
